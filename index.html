@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>神経衰弱</title>
+<style>
+  :root{
+    --wood:#5b3a22;
+    --wood-dark:#3f2717;
+    --panel-cream:#fdf3e0;
+    --text-brown:#5c3b1e;
+    --card-back1:#2d7a42;
+    --card-back2:#1f5c2c;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none;}
+  html,body{
+    margin:0; padding:0; min-height:100%;
+    font-family:"Hiragino Maru Gothic ProN","Rounded Mplus 1c","Yu Gothic",sans-serif;
+    background:
+      radial-gradient(circle at 10% 10%, rgba(255,255,255,0.25) 0, transparent 40%),
+      linear-gradient(135deg,#ffd98a,#ffb457 55%,#ff9d4d);
+    color:var(--text-brown);
+    overscroll-behavior:none;
+  }
+  #app{ max-width:560px; margin:0 auto; min-height:100vh; display:flex; flex-direction:column; }
+
+  /* ---------- score bar ---------- */
+  .scorebar{ display:flex; justify-content:space-between; align-items:center; padding:14px 12px 6px; gap:10px;}
+  .score-pill{ flex:1; display:flex; align-items:center; gap:10px; border-radius:30px; padding:8px 14px;
+    box-shadow:0 3px 0 rgba(0,0,0,0.25) inset, 0 2px 4px rgba(0,0,0,0.2); font-weight:700; transition:outline 0.15s;}
+  .score-pill .avatar{ width:34px; height:34px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:18px;}
+  .score-pill.p1{ background:linear-gradient(#3a3a3a,#161616); color:#f4e9c9;}
+  .score-pill.p2{ background:linear-gradient(#ff8a6b,#e5432a); color:#fff;}
+  .score-pill.p1 .avatar{ background:radial-gradient(circle at 32% 28%, #666, #0a0a0a 70%);}
+  .score-pill.p2 .avatar{ background:radial-gradient(circle at 32% 28%, #fff, #cfcfcf 75%); color:#c8391f;}
+  .score-pill .label{ font-size:12px; opacity:0.9; margin-right:2px;}
+  .score-pill .num{ margin-left:auto; font-size:26px; letter-spacing:1px; font-variant-numeric:tabular-nums;}
+  .turn-indicator{ text-align:center; font-size:13px; font-weight:700; color:#7a4a1c; min-height:18px; padding-bottom:2px;}
+
+  /* ---------- board ---------- */
+  .board-wrap{ padding:6px 10px 8px; flex:1; display:flex; align-items:center; justify-content:center; }
+  .board-frame{
+    width:100%;
+    background:linear-gradient(160deg,var(--wood),var(--wood-dark));
+    border-radius:12px; padding:10px; box-shadow:0 6px 14px rgba(0,0,0,0.35);
+  }
+  .grid{ display:grid; gap:6px; }
+  .card{ position:relative; aspect-ratio:0.72/1; perspective:600px; cursor:pointer; }
+  .card-inner{ position:relative; width:100%; height:100%; transition:transform 0.35s; transform-style:preserve-3d; }
+  .card.flipped .card-inner, .card.matched .card-inner{ transform:rotateY(180deg); }
+  .card-face{ position:absolute; inset:0; border-radius:8px; backface-visibility:hidden; display:flex; align-items:center; justify-content:center; }
+  .card-back{
+    background:
+      repeating-linear-gradient(45deg, var(--card-back1) 0 6px, var(--card-back2) 6px 12px);
+    border:2px solid #16401f; box-shadow:0 2px 3px rgba(0,0,0,0.3);
+  }
+  .card-back::after{ content:'?'; color:rgba(255,255,255,0.55); font-size:clamp(14px,4vw,22px); font-weight:900; }
+  .card-front{ background:#fffaf0; border:2px solid #e8d3a3; transform:rotateY(180deg); font-size:clamp(18px,5.5vw,30px); box-shadow:0 2px 3px rgba(0,0,0,0.2); }
+  .card.matched .card-front{ background:#fff0c9; border-color:#ffcf5c; }
+  .card.matched{ cursor:default; }
+  .card.dim .card-inner{ opacity:0.55; }
+
+  /* ---------- toolbar ---------- */
+  .toolbar{ display:flex; background:linear-gradient(#3a3a3a,#1c1c1c); padding:8px 4px 10px;
+    justify-content:space-around; box-shadow:0 -2px 6px rgba(0,0,0,0.3);}
+  .tool-btn{ background:none; border:none; color:#eee; display:flex; flex-direction:column; align-items:center;
+    gap:3px; font-size:10.5px; padding:4px 2px; flex:1; cursor:pointer;}
+  .tool-btn .ic{ font-size:19px; line-height:1;}
+  .tool-btn:active{ transform:scale(0.94); }
+
+  /* ---------- modal ---------- */
+  .modal-overlay{ position:fixed; inset:0; background:rgba(20,10,0,0.55); display:flex; align-items:center; justify-content:center;
+    padding:20px; z-index:50; }
+  .modal-overlay.hidden{ display:none; }
+  .modal-card{ background:var(--panel-cream); width:100%; max-width:440px; border-radius:14px; overflow:hidden;
+    box-shadow:0 12px 30px rgba(0,0,0,0.4); max-height:92vh; overflow-y:auto; border:3px solid #e8d3a3;}
+  .modal-header{ background:linear-gradient(#ffe37a,#ffb238); padding:16px; text-align:center;
+    font-size:24px; font-weight:900; color:#1e5c2f; letter-spacing:2px; text-shadow:1px 1px 0 rgba(255,255,255,0.5);}
+  .modal-body{ padding:18px 20px 8px; }
+  .field{ margin-bottom:20px; }
+  .field-title{ font-size:17px; font-weight:800; margin-bottom:8px; color:#5c3b1e;}
+  .seg{ display:flex; border-radius:8px; overflow:hidden; box-shadow:0 2px 4px rgba(0,0,0,0.2);}
+  .seg button{ flex:1; border:none; padding:14px 6px; font-size:15px; font-weight:800; cursor:pointer; color:#eee;
+    background:#9b9b9b; transition:background 0.15s;}
+  .seg button.active{ background:linear-gradient(#63cfff,#0d8ce8); color:#fff;}
+  .seg button + button{ border-left:1px solid rgba(0,0,0,0.15);}
+  .seg3 button{ font-size:14px; }
+  .level-row{ display:flex; align-items:center; gap:12px; }
+  .level-display{ font-size:20px; font-weight:900; color:#c8391f; flex-shrink:0; }
+  .level-display span{ font-size:26px; }
+  .level-select-btn{ margin-left:auto; background:linear-gradient(#63cfff,#0d8ce8); border:none; color:#fff;
+    font-weight:800; font-size:16px; padding:12px 16px; border-radius:8px; cursor:pointer; box-shadow:0 2px 4px rgba(0,0,0,0.25);}
+  .level-slider-panel{ margin-top:12px; background:#fff8ea; border-radius:8px; padding:12px; display:none; }
+  .level-slider-panel.show{ display:block; }
+  .level-slider-panel input[type=range]{ width:100%; }
+  .hint-note{ font-size:13px; font-weight:700; color:#5c3b1e; line-height:1.5; margin-top:6px;}
+  .modal-actions{ display:flex; gap:12px; padding:16px 20px 22px; }
+  .modal-actions button{ flex:1; border:none; padding:16px 6px; border-radius:10px; font-size:18px; font-weight:900; color:#fff; cursor:pointer;
+    box-shadow:0 3px 0 rgba(0,0,0,0.25);}
+  .btn-cancel{ background:linear-gradient(#ff8a6b,#d9391f); }
+  .btn-start{ background:linear-gradient(#ff8a6b,#d9391f); }
+
+  .result-title{ font-size:20px; font-weight:900; text-align:center; margin:6px 0 14px; color:#3a2a15;}
+  .result-score{ text-align:center; font-size:16px; margin-bottom:10px; }
+
+  .toast{ position:fixed; bottom:90px; left:50%; transform:translateX(-50%); background:rgba(30,20,10,0.9); color:#fff;
+    padding:10px 18px; border-radius:20px; font-size:13px; font-weight:700; z-index:80; opacity:0; pointer-events:none; transition:opacity 0.25s;}
+  .toast.show{ opacity:1; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="scorebar">
+    <div class="score-pill p1" id="pillP1">
+      <div class="avatar" id="avatarP1">🧑</div>
+      <span class="label" id="labelP1">プレイヤー1</span>
+      <span class="num" id="scoreP1">00</span>
+    </div>
+    <div class="score-pill p2" id="pillP2">
+      <span class="num" id="scoreP2">00</span>
+      <span class="label" id="labelP2">プレイヤー2</span>
+      <div class="avatar" id="avatarP2">🧑</div>
+    </div>
+  </div>
+  <div class="turn-indicator" id="turnIndicator">ゲーム準備中...</div>
+
+  <div class="board-wrap">
+    <div class="board-frame">
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="tool-btn" id="btnNew"><span class="ic">🔄</span>新規対戦</button>
+    <button class="tool-btn" id="btnMenu"><span class="ic">☰</span>メニュー</button>
+    <button class="tool-btn" id="btnSettings"><span class="ic">⚙️</span>設定</button>
+  </div>
+</div>
+
+<!-- Setup Modal -->
+<div class="modal-overlay" id="setupOverlay">
+  <div class="modal-card">
+    <div class="modal-header">対戦設定</div>
+    <div class="modal-body">
+      <div class="field">
+        <div class="field-title">対戦タイプ</div>
+        <div class="seg" id="segType">
+          <button data-val="cpu" class="active">1人で遊ぶ（NPC）</button>
+          <button data-val="pvp">2人で遊ぶ</button>
+        </div>
+      </div>
+      <div class="field" id="fieldLevel">
+        <div class="field-title">NPCのレベル</div>
+        <div class="level-row">
+          <div class="level-display">レベル <span id="levelNum">8</span></div>
+          <button class="level-select-btn" id="btnLevelSelect">レベル選択</button>
+        </div>
+        <div class="level-slider-panel" id="levelPanel">
+          <input type="range" min="1" max="15" value="8" id="levelSlider">
+        </div>
+        <div class="hint-note">レベルが高いほどNPCの記憶力が良くなり、めくったカードの位置をよく覚えています。</div>
+      </div>
+      <div class="field">
+        <div class="field-title">カードの枚数</div>
+        <div class="seg seg3" id="segSize">
+          <button data-val="easy" class="active">かんたん<br>(4×4)</button>
+          <button data-val="normal">ふつう<br>(4×6)</button>
+          <button data-val="hard">むずかしい<br>(6×6)</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="btnCancelSetup">キャンセル</button>
+      <button class="btn-start" id="btnStart">ゲーム開始</button>
+    </div>
+  </div>
+</div>
+
+<!-- Result Modal -->
+<div class="modal-overlay hidden" id="resultOverlay">
+  <div class="modal-card">
+    <div class="modal-header">ゲーム終了</div>
+    <div class="modal-body">
+      <div class="result-title" id="resultTitle">プレイヤー1の勝ち！</div>
+      <div class="result-score" id="resultScore">00 - 00</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="btnResultClose">閉じる</button>
+      <button class="btn-start" id="btnResultNew">新規対戦</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  const SYMBOLS = ["🍎","🍌","🍇","🍉","🍓","🍑","🍒","🍍","🥝","🍋","🥥","🍐",
+                    "🐶","🐱","🐰","🐼","🦊","🐨","🐸","🐵","🦁","🐯","🐷","🐮",
+                    "⚽","🏀","🎾","🎱","🎲","🎳","🎯","🎮","🎸","🎺","🚀","⭐"];
+
+  const SIZES = {
+    easy:   {cols:4, rows:4},
+    normal: {cols:4, rows:6},
+    hard:   {cols:6, rows:6}
+  };
+
+  let settings = { type:"cpu", level:8, size:"easy" };
+  let game = null;
+
+  const gridEl = document.getElementById("grid");
+  const turnIndicator = document.getElementById("turnIndicator");
+  const scoreP1El = document.getElementById("scoreP1");
+  const scoreP2El = document.getElementById("scoreP2");
+  const labelP1El = document.getElementById("labelP1");
+  const labelP2El = document.getElementById("labelP2");
+  const avatarP1El = document.getElementById("avatarP1");
+  const avatarP2El = document.getElementById("avatarP2");
+  const pillP1 = document.getElementById("pillP1");
+  const pillP2 = document.getElementById("pillP2");
+  const toastEl = document.getElementById("toast");
+
+  const setupOverlay = document.getElementById("setupOverlay");
+  const resultOverlay = document.getElementById("resultOverlay");
+  const segType = document.getElementById("segType");
+  const segSize = document.getElementById("segSize");
+  const fieldLevel = document.getElementById("fieldLevel");
+  const levelSlider = document.getElementById("levelSlider");
+  const levelNum = document.getElementById("levelNum");
+  const levelPanel = document.getElementById("levelPanel");
+  const btnLevelSelect = document.getElementById("btnLevelSelect");
+
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(()=>toastEl.classList.remove("show"), 1500);
+  }
+
+  function shuffle(arr){
+    for(let i=arr.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [arr[i],arr[j]] = [arr[j],arr[i]];
+    }
+    return arr;
+  }
+
+  function buildDeck(sizeKey){
+    const {cols,rows} = SIZES[sizeKey];
+    const total = cols*rows;
+    const pairCount = total/2;
+    const pool = shuffle(SYMBOLS.slice()).slice(0, pairCount);
+    const deck = shuffle(pool.concat(pool));
+    return {cols, rows, deck};
+  }
+
+  function newGame(){
+    const {cols, rows, deck} = buildDeck(settings.size);
+    game = {
+      cols, rows,
+      cards: deck.map((v,i)=>({idx:i, value:v, revealed:false, matched:false})),
+      first:null, second:null,
+      busy:false,
+      turn:1, // 1 or 2
+      scores:{1:0,2:0},
+      seenHistory:{}, // idx -> value, ever revealed
+      over:false,
+      pairsLeft: deck.length/2
+    };
+    renderLabels();
+    buildGrid();
+    render();
+    resultOverlay.classList.add("hidden");
+    maybeNpcTurn();
+  }
+
+  function renderLabels(){
+    if(settings.type==="cpu"){
+      labelP1El.textContent = "You";
+      avatarP1El.textContent = "🧑";
+      labelP2El.textContent = "Lv."+settings.level;
+      avatarP2El.textContent = "🤖";
+    } else {
+      labelP1El.textContent = "プレイヤー1";
+      avatarP1El.textContent = "🧑";
+      labelP2El.textContent = "プレイヤー2";
+      avatarP2El.textContent = "🙂";
+    }
+  }
+
+  function buildGrid(){
+    gridEl.innerHTML = "";
+    gridEl.style.gridTemplateColumns = `repeat(${game.cols}, 1fr)`;
+    game.cards.forEach(card=>{
+      const el = document.createElement("div");
+      el.className = "card";
+      el.dataset.idx = card.idx;
+      el.innerHTML = `
+        <div class="card-inner">
+          <div class="card-face card-back"></div>
+          <div class="card-face card-front">${card.value}</div>
+        </div>`;
+      el.addEventListener("click", ()=>onCardClick(card.idx));
+      gridEl.appendChild(el);
+    });
+  }
+
+  function cardEl(idx){ return gridEl.children[idx]; }
+
+  function render(){
+    game.cards.forEach(c=>{
+      const el = cardEl(c.idx);
+      el.classList.toggle("flipped", c.revealed && !c.matched);
+      el.classList.toggle("matched", c.matched);
+    });
+    scoreP1El.textContent = String(game.scores[1]).padStart(2,"0");
+    scoreP2El.textContent = String(game.scores[2]).padStart(2,"0");
+    pillP1.style.outline = (game.turn===1 && !game.over) ? "3px solid #ffd23f" : "none";
+    pillP2.style.outline = (game.turn===2 && !game.over) ? "3px solid #ffd23f" : "none";
+
+    if(game.over){
+      turnIndicator.textContent = "ゲーム終了";
+    } else if(isNpcTurn()){
+      turnIndicator.textContent = "NPCの番：考え中...";
+    } else {
+      const who = settings.type==="cpu" ? "あなたの番です" :
+        (game.turn===1 ? "プレイヤー1の番です" : "プレイヤー2の番です");
+      turnIndicator.textContent = who;
+    }
+  }
+
+  function isNpcTurn(){
+    return settings.type==="cpu" && game.turn===2;
+  }
+
+  function onCardClick(idx){
+    if(!game || game.over || game.busy) return;
+    if(isNpcTurn()) return;
+    flipAttempt(idx);
+  }
+
+  function flipAttempt(idx){
+    const card = game.cards[idx];
+    if(card.revealed || card.matched) return;
+    card.revealed = true;
+    game.seenHistory[idx] = card.value;
+    render();
+
+    if(!game.first){
+      game.first = idx;
+      return;
+    }
+    game.second = idx;
+    game.busy = true;
+    setTimeout(resolveTurn, 650);
+  }
+
+  function resolveTurn(){
+    const c1 = game.cards[game.first];
+    const c2 = game.cards[game.second];
+    if(c1.value === c2.value){
+      c1.matched = true; c2.matched = true;
+      game.scores[game.turn]++;
+      game.pairsLeft--;
+      toast("ペア成立！もう一度どうぞ");
+      game.first = null; game.second = null;
+      game.busy = false;
+      render();
+      if(game.pairsLeft<=0){ finishGame(); return; }
+      maybeNpcTurn();
+    } else {
+      c1.revealed = false; c2.revealed = false;
+      game.first = null; game.second = null;
+      game.turn = game.turn===1 ? 2 : 1;
+      game.busy = false;
+      render();
+      maybeNpcTurn();
+    }
+  }
+
+  function finishGame(){
+    game.over = true;
+    render();
+    const s1 = game.scores[1], s2 = game.scores[2];
+    let title;
+    if(s1===s2){
+      title = "引き分け！";
+    } else if(settings.type==="cpu"){
+      title = s1>s2 ? "あなたの勝ち！" : "あなたの負け...";
+    } else {
+      title = s1>s2 ? "プレイヤー1の勝ち！" : "プレイヤー2の勝ち！";
+    }
+    document.getElementById("resultTitle").textContent = title;
+    document.getElementById("resultScore").textContent =
+      String(s1).padStart(2,"0") + " - " + String(s2).padStart(2,"0");
+    resultOverlay.classList.remove("hidden");
+  }
+
+  // ---------- NPC logic ----------
+  function maybeNpcTurn(){
+    if(!game || game.over) return;
+    if(!isNpcTurn()) return;
+    setTimeout(npcTakeTurn, 500);
+  }
+
+  function npcTakeTurn(){
+    if(!game || game.over) return;
+    const level = settings.level;
+    const recallChance = Math.min(0.97, 0.05 + level*0.062);
+
+    // build remembered map: idx -> value, only for cards not yet matched/currently revealed
+    const remembered = {};
+    for(const idxStr in game.seenHistory){
+      const idx = parseInt(idxStr);
+      const card = game.cards[idx];
+      if(card.matched) continue;
+      if(Math.random() < recallChance){
+        remembered[idx] = card.value;
+      }
+    }
+
+    // look for a known pair
+    const byValue = {};
+    for(const idxStr in remembered){
+      const idx = parseInt(idxStr);
+      const v = remembered[idx];
+      if(!byValue[v]) byValue[v] = [];
+      byValue[v].push(idx);
+    }
+    let pickA=null, pickB=null;
+    for(const v in byValue){
+      if(byValue[v].length>=2){
+        pickA = byValue[v][0]; pickB = byValue[v][1];
+        break;
+      }
+    }
+
+    const unmatchedIdx = game.cards.filter(c=>!c.matched).map(c=>c.idx);
+
+    if(pickA===null){
+      // any single remembered card? use as first guess
+      const rememberedIdxs = Object.keys(remembered).map(Number);
+      if(rememberedIdxs.length>0){
+        pickA = rememberedIdxs[Math.floor(Math.random()*rememberedIdxs.length)];
+      } else {
+        pickA = unmatchedIdx[Math.floor(Math.random()*unmatchedIdx.length)];
+      }
+      let candidates = unmatchedIdx.filter(i=>i!==pickA);
+      pickB = candidates[Math.floor(Math.random()*candidates.length)];
+    }
+
+    flipAttempt(pickA);
+    setTimeout(()=>{
+      if(!game || game.over) return;
+      flipAttempt(pickB);
+    }, 550);
+  }
+
+  // ---------- setup modal ----------
+  function bindSeg(container, onChange){
+    container.querySelectorAll("button").forEach(btn=>{
+      btn.addEventListener("click", ()=>{
+        container.querySelectorAll("button").forEach(b=>b.classList.remove("active"));
+        btn.classList.add("active");
+        onChange(btn.dataset.val);
+      });
+    });
+  }
+
+  bindSeg(segType, val=>{
+    settings.type = val;
+    fieldLevel.style.display = (val==="cpu") ? "" : "none";
+  });
+  bindSeg(segSize, val=>{ settings.size = val; });
+
+  btnLevelSelect.addEventListener("click", ()=>{
+    levelPanel.classList.toggle("show");
+  });
+  levelSlider.addEventListener("input", ()=>{
+    levelNum.textContent = levelSlider.value;
+  });
+
+  document.getElementById("btnStart").addEventListener("click", ()=>{
+    settings.level = parseInt(levelSlider.value);
+    newGame();
+    setupOverlay.classList.add("hidden");
+  });
+  document.getElementById("btnCancelSetup").addEventListener("click", ()=>{
+    if(game){ setupOverlay.classList.add("hidden"); }
+  });
+
+  document.getElementById("btnNew").addEventListener("click", ()=>{
+    setupOverlay.classList.remove("hidden");
+  });
+  document.getElementById("btnMenu").addEventListener("click", ()=>{
+    toast("モード: " + (settings.type==="cpu" ? "1人で遊ぶ（NPC）" : "2人で遊ぶ"));
+  });
+  document.getElementById("btnSettings").addEventListener("click", ()=>{
+    setupOverlay.classList.remove("hidden");
+  });
+  document.getElementById("btnResultClose").addEventListener("click", ()=>{
+    resultOverlay.classList.add("hidden");
+  });
+  document.getElementById("btnResultNew").addEventListener("click", ()=>{
+    resultOverlay.classList.add("hidden");
+    setupOverlay.classList.remove("hidden");
+  });
+
+})();
+</script>
+</body>
+</html>
